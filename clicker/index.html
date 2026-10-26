@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Booby Clicker</title>
+<style>
+  :root {
+    --bg: #e9f6fb; --panel: #ffffff; --ink: #1d2b36; --muted: #5c6f7c;
+    --accent: #2a9fd6; --feet: #3ec3e8; --line: #cfe3ec; --ok: #2e9e5b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1a21; --panel: #172630; --ink: #e6f1f6; --muted: #93a9b6;
+            --accent: #4cb8ea; --line: #26404f; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 900px; margin: 0 auto; padding: 16px; display: grid; gap: 16px;
+         grid-template-columns: 1fr; }
+  @media (min-width: 760px) { main { grid-template-columns: 1.2fr 1fr; } }
+  h1 { margin: 0; font-size: 1.8rem; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+  .center { text-align: center; position: relative; overflow: hidden; }
+  .count { font-size: 2.4rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .rate { color: var(--muted); }
+  #bird { width: min(280px, 80vw); cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent;
+          transition: transform .08s; touch-action: manipulation; background: none; border: 0; padding: 0; }
+  #bird:active { transform: scale(.93); }
+  .pop { position: absolute; font-weight: 800; color: var(--accent); pointer-events: none;
+         animation: rise .9s ease-out forwards; }
+  @keyframes rise { to { transform: translateY(-70px); opacity: 0; } }
+  .shop h2 { margin: 0 0 8px; font-size: 1.2rem; }
+  .item { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+          padding: 10px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px;
+          background: transparent; color: inherit; width: 100%; text-align: left; font: inherit; cursor: pointer; }
+  .item:disabled { opacity: .45; cursor: not-allowed; }
+  .item:not(:disabled):hover { border-color: var(--accent); }
+  .item small { color: var(--muted); display: block; }
+  .owned { font-weight: 700; font-size: 1.2rem; min-width: 2ch; text-align: right; }
+  .reset { margin-top: 8px; background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <section class="card center" id="stage">
+    <h1>Booby Clicker</h1>
+    <p class="rate">Tap the blue-footed booby. Collect fish.</p>
+    <div class="count"><span id="fish">0</span> 🐟</div>
+    <div class="rate"><span id="perClick">1</span> per tap · <span id="perSec">0</span> per second</div>
+    <button id="bird" aria-label="Click the booby">
+      <svg viewBox="0 0 200 220" aria-hidden="true">
+        <!-- body -->
+        <ellipse cx="100" cy="130" rx="55" ry="65" fill="#f4f1ea" stroke="#7a6a58" stroke-width="3"/>
+        <!-- wings -->
+        <path d="M48 110 Q20 150 50 185 Q70 150 62 110 Z" fill="#8a7560"/>
+        <path d="M152 110 Q180 150 150 185 Q130 150 138 110 Z" fill="#8a7560"/>
+        <!-- head -->
+        <circle cx="100" cy="60" r="34" fill="#e8e1d4" stroke="#7a6a58" stroke-width="3"/>
+        <circle cx="88" cy="56" r="5" fill="#1d2b36"/><circle cx="112" cy="56" r="5" fill="#1d2b36"/>
+        <circle cx="89.5" cy="54.5" r="1.6" fill="#fff"/><circle cx="113.5" cy="54.5" r="1.6" fill="#fff"/>
+        <!-- beak -->
+        <path d="M92 68 L100 98 L108 68 Z" fill="#7d9bb0" stroke="#4d6577" stroke-width="2"/>
+        <!-- famous blue feet -->
+        <ellipse cx="78" cy="200" rx="22" ry="9" fill="#3ec3e8" stroke="#1f8fb3" stroke-width="2"/>
+        <ellipse cx="122" cy="200" rx="22" ry="9" fill="#3ec3e8" stroke="#1f8fb3" stroke-width="2"/>
+      </svg>
+    </button>
+  </section>
+
+  <section class="card shop">
+    <h2>Shop</h2>
+    <div id="shop"></div>
+    <button class="reset" id="reset">Reset progress</button>
+  </section>
+</main>
+
+<script>
+const ITEMS = [
+  { id: "feet",   name: "Bluer Feet",       desc: "+1 fish per tap",       base: 15,    tap: 1 },
+  { id: "chick",  name: "Booby Chick",      desc: "+0.5 fish / sec",       base: 25,    sec: 0.5 },
+  { id: "dive",   name: "Dive Training",    desc: "+5 fish per tap",       base: 200,   tap: 5 },
+  { id: "flock",  name: "Booby Flock",      desc: "+5 fish / sec",         base: 400,   sec: 5 },
+  { id: "island", name: "Galápagos Island", desc: "+40 fish / sec",        base: 5000,  sec: 40 },
+  { id: "dance",  name: "Mating Dance",     desc: "+100 fish per tap",     base: 20000, tap: 100 },
+];
+
+let state = { fish: 0, owned: {} };
+try { const s = JSON.parse(localStorage.getItem("booby-clicker")); if (s) state = s; } catch {}
+
+const $ = id => document.getElementById(id);
+const owned = id => state.owned[id] || 0;
+const cost = it => Math.ceil(it.base * Math.pow(1.15, owned(it.id)));
+const perClick = () => 1 + ITEMS.reduce((a, it) => a + (it.tap || 0) * owned(it.id), 0);
+const perSec = () => ITEMS.reduce((a, it) => a + (it.sec || 0) * owned(it.id), 0);
+const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e4 ? (n / 1e3).toFixed(1) + "K" : Math.floor(n).toLocaleString();
+
+function save() { try { localStorage.setItem("booby-clicker", JSON.stringify(state)); } catch {} }
+
+function buildShop() {
+  $("shop").innerHTML = ITEMS.map(it => `
+    <button class="item" data-id="${it.id}">
+      <span><strong>${it.name}</strong><small>${it.desc} · cost <span class="c"></span> 🐟</small></span>
+      <span class="owned"></span>
+    </button>`).join("");
+  $("shop").querySelectorAll(".item").forEach(btn => btn.onclick = () => {
+    const it = ITEMS.find(i => i.id === btn.dataset.id);
+    if (state.fish >= cost(it)) { state.fish -= cost(it); state.owned[it.id] = owned(it.id) + 1; render(); save(); }
+  });
+}
+
+function render() {
+  $("fish").textContent = fmt(state.fish);
+  $("perClick").textContent = fmt(perClick());
+  $("perSec").textContent = perSec() % 1 ? perSec().toFixed(1) : fmt(perSec());
+  $("shop").querySelectorAll(".item").forEach(btn => {
+    const it = ITEMS.find(i => i.id === btn.dataset.id);
+    btn.querySelector(".c").textContent = fmt(cost(it));
+    btn.querySelector(".owned").textContent = owned(it.id);
+    btn.disabled = state.fish < cost(it);
+  });
+}
+
+$("bird").addEventListener("click", e => {
+  const gain = perClick();
+  state.fish += gain;
+  const stage = $("stage").getBoundingClientRect();
+  const pop = document.createElement("div");
+  pop.className = "pop";
+  pop.textContent = "+" + fmt(gain);
+  const x = e.clientX || stage.left + stage.width / 2, y = e.clientY || stage.top + stage.height / 2;
+  pop.style.left = (x - stage.left - 10) + "px";
+  pop.style.top = (y - stage.top - 20) + "px";
+  $("stage").appendChild(pop);
+  setTimeout(() => pop.remove(), 900);
+  render();
+});
+
+$("reset").onclick = () => { if (confirm("Reset all progress?")) { state = { fish: 0, owned: {} }; save(); render(); } };
+
+let last = performance.now();
+setInterval(() => {
+  const now = performance.now();
+  state.fish += perSec() * (now - last) / 1000;
+  last = now;
+  render();
+}, 100);
+setInterval(save, 5000);
+
+buildShop();
+render();
+</script>
+</body>
+</html>
