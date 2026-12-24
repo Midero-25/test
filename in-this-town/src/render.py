@@ -15,6 +15,8 @@ if prev:
     n = int(sys.argv[3])
     for i in range(n): t = S['t0']+(S['t1']-S['t0'])*(i+.5)/n; up(t); render(f'{out}/{sid}_{i}.png')
     sys.exit()
+S['step'] = 1                                    # every shot animates at the full frame rate
+old = json.load(open(f'{out}/meta.json')) if os.path.exists(f'{out}/meta.json') else {}      # resuming: keep the same crop region
 f0, f1 = round(S['t0']*FPS), round(S['t1']*FPS); frames = list(range(f0, f1, S['step'])); meta = dict(step=S['step'], f0=f0, f1=f1, W=W, H=H, region=None); T0 = time.time()
 if S['still']: frames = []
 if not S['full']:
@@ -28,6 +30,7 @@ if not S['full']:
                     v = world_to_camera_view(sc, cam.o, o.matrix_world @ Vector(c)); lo = [min(lo[0], v.x), min(lo[1], v.y)]; hi = [max(hi[0], v.x), max(hi[1], v.y)]
         p = S['pad']; lo = [clamp(q-p) for q in lo]; hi = [clamp(q+p) for q in hi]; meta['region'] = [int(lo[0]*W), int(lo[1]*H), int(math.ceil(hi[0]*W)), int(math.ceil(hi[1]*H))]
         if (hi[0]-lo[0])*(hi[1]-lo[1]) > .85: meta['region'] = None
+        if old.get('region') and old['W'] == W: meta['region'] = old['region']
     if S['still'] or meta['region']: up(S['t0']); os.path.exists(f'{out}/base.png') or render(f'{out}/base.png', S['base'])
     if meta['region']: r = sc.render; a = meta['region']; r.use_border = r.use_crop_to_border = True; r.border_min_x, r.border_min_y, r.border_max_x, r.border_max_y = a[0]/W, a[1]/H, a[2]/W, a[3]/H
 json.dump(meta, open(f'{out}/meta.json', 'w')); sc.cycles.samples = SPP
