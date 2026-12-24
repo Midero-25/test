@@ -231,7 +231,7 @@ for _i in range(5):
     _mk(_i)
 @shot('07b', 48.6, 52, zoom=(1.0, 1.10), at=(.5, .45), still=True, base=32)
 def _(cam):
-    H = Hall(); plate((-.3, 1.6, .05), 'pasta', yaw=12); note(None, (.35, -.05, .30), (24, 0, -5), 1.7); cam.set((.35, -3.3, 3.9), (.2, .35, .35), 30, (.35, -.1, .4), 4); H.fill.data.energy = 420
+    H = Hall(); plate((-.3, 1.6, .05), 'pasta', yaw=12); note(None, (.35, -.05, .30), (24, 0, -5), 1.7); cam.set((.35, -3.6, 3.9), (.2, -.2, .15), 28, (.35, -.1, .4), 4); H.fill.data.energy = 420
     return (lambda t: None), []
 @shot('07c', 52, 54, zoom=(1.0, 1.10), at=(.5, .36), spp=8)
 def _(cam):
