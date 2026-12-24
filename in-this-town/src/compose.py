@@ -11,6 +11,7 @@ aa = [45, 45.75, 46.5, 47.2, 47.9, 48.6]
 for i in range(5): SH[f'07a{i}'] = [aa[i], aa[i+1], (1+.02*i, 1.02+.02*i), (.5, .6)]
 XF = {'06b': .5, '07a0': .5, '07a1': .17, '07a2': .17, '07a3': .17, '07a4': .17, '08d': .35, '11a': .6, '11b': .7}       # cross-dissolves into these shots
 order = sorted(SH, key=lambda s: SH[s][0]); meta = {s: json.load(open(f'{W}/frames/{s}/meta.json')) for s in order if os.path.exists(f'{W}/frames/{s}/meta.json')}
+for s, M in meta.items(): SH[s][0] = M['f0']/FPS                       # cut exactly where the rendered frames start
 _c = {}
 def load(p):
     if p not in _c:

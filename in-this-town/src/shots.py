@@ -100,10 +100,10 @@ def _(cam):
     Street(); n = npc('neigh'); hold_phone(n); e = empty('ls', None); ma = mat('leash', '#d3342f', .5)
     pts = [(1.45, -.55, 2.35), (1.5, -1.2, 2.0), (1.45, -2.0, 1.75), (1.3, -2.75, 1.62)]; tube(_spline_pts(pts), .05, 8, e, m=ma); col = tube([(1.3+.42*math.cos(a), -3.15+.42*math.sin(a), 1.55) for a in np.linspace(0, 6.283, 28, False)], .085, 8, e, m=ma, cyclic=True); cyl(.13, .13, .05, 20, .01, e, (1.3, -3.6, 1.38), (rad(85), 0, 0), m=mat('tag', '#f2c14e', .3, metal=1))
     def up(t):
-        u = t-8.75; stop = ss(10.7, 11.2, t); dist = min(u, 1.95+.25*ss(1.95, 2.4, u))*1.9; ph = dist/1.9*1.15; y = 14-dist; n.at(7.9, y, 0); L = ss(10.6, 10.95, t)
-        n.walk(ph, 1-.93*stop, shR=(lerp(66, 38, L), -4), elR=lerp(66, 40, L), shL=(24, 2), elL=16, head=(lerp(17, 20, L), 0, lerp(0, 17, L))); n.expr(gaze=(.7*L, -.8), brow=.9*L, mouth='sad' if L > .5 else 'flat', eyes='wide' if 10.85 < t < 11.35 else 'normal', blink=blink(t, 3))
-        e.location = (7.98, y, .06*abs(math.sin(ph*math.pi*2))*(1-stop)-.35*ss(11.0, 11.5, t)*0); e.rotation_euler = (rad(bob(t, 2.3, 3)*(1-stop)), 0, 0)
-        cam.set((8.3, y-10.6+.6*stop, 3.3), (8.45, y, 2.75), 25, (8, y-.6, 3), 6)
+        u = t-8.75; stop = ss(10.7, 11.2, t); dist = min(u, 1.95+.25*ss(1.95, 2.4, u))*1.9; ph = dist/1.9*1.15; y = 14-dist; n.at(7.9, y, 0); L = ss(10.6, 10.95, t); w = ss(11.0, 11.7, t); sw = w*math.sin(2*math.pi*.9*(t-11))*math.exp(-.7*max(0, t-11.3))   # settle: head sinks, leash swings, camera creeps in
+        n.walk(ph, 1-.93*stop, shR=(lerp(66, 38, L), -4), elR=lerp(66, 40, L), shL=(24, 2), elL=16, head=(lerp(17, 20, L)+4*w, 0, lerp(0, 17, L)+3*w)); n.expr(gaze=(.7*L, -.8), brow=.9*L, mouth='sad' if L > .5 else 'flat', eyes='wide' if 10.85 < t < 11.35 else 'normal', blink=blink(t, 3))
+        e.location = (7.98, y, .06*abs(math.sin(ph*math.pi*2))*(1-stop)-.35*ss(11.0, 11.5, t)*0); e.rotation_euler = (rad(bob(t, 2.3, 3)*(1-stop)+2.2*sw), rad(.8*sw), 0)
+        cam.set((8.3, y-10.6+.6*stop+.7*ss(11.0, 12.8, t), 3.3), (8.45, y, 2.75), 25, (8, y-.6, 3), 6)
     return up, []
 def _spline_pts(p):
     from chars import _spline
