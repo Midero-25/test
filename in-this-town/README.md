@@ -9,3 +9,7 @@ Set `WORK` to a folder holding `venv/`, `fonts/` and `models/`, then:
 4. `src/compose.py out.mp4`: camera moves, grade and captions; mux with `aud/mix.wav`
 
 `src/core.py`, `chars.py` and `sets.py` hold the materials, characters and sets.
+
+## Finished video
+
+`In_This_Town_Im_Busy.mp4` (1080x1920, 24 fps, 88.6 s, with sound).
