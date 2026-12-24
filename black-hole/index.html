@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Чёрная дыра Гаргантюа</title>
+<meta name="claude:search" content="Интерактивная 3D-модель чёрной дыры в стиле фильма «Интерстеллар» (Gargantua). Её можно вращать мышью или пальцем, приближать, менять ракурс, температуру и скорость аккреционного диска. Лучи света искривляются гравитацией в реальном времени: виден тёмный силуэт, фотонное кольцо и дуга диска над дырой. Black hole simulator, WebGL ray tracing, gravitational lensing.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#f6ece0;--soft:#cbbcab;--panel:rgba(20,15,12,.86);--line:rgba(246,236,224,.2)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#000;color:var(--ink);font:400 16px/1.45 Jost,"Century Gothic",Futura,system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
+canvas:active{cursor:grabbing}
+header{position:fixed;left:24px;top:20px;pointer-events:none;text-shadow:0 1px 10px #000}
+h1{margin:0;font-weight:400;font-size:clamp(26px,4vw,36px);line-height:1.05}
+header p{margin:6px 0 0;color:var(--soft)}
+button,summary{font:inherit;color:inherit;cursor:pointer}
+button{min-height:44px;padding:0 16px;border:0;border-radius:22px;background:none;white-space:nowrap}
+button:hover{background:rgba(246,236,224,.12)}
+button[aria-pressed=true]{background:var(--ink);color:#1a120c}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+nav{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:2px;padding:4px;border-radius:26px;background:var(--panel);max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none}
+nav button{flex:none}
+#gear{position:fixed;right:20px;top:18px;background:var(--panel)}
+#gear[aria-expanded=true]{background:var(--ink);color:#1a120c}
+#panel{position:fixed;right:20px;top:72px;width:min(320px,calc(100% - 40px));max-height:calc(100% - 160px);overflow-y:auto;padding:18px;border-radius:18px;background:var(--panel)}
+#panel[hidden]{display:none}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:column;border:1px solid var(--line);border-radius:23px;margin:6px 0 16px}
+.seg button{padding:0 6px;font-size:15px}
+label{display:grid;grid-template-columns:1fr auto;margin-top:8px}
+output{color:var(--soft);font-variant-numeric:tabular-nums}
+input[type=range]{grid-column:1/-1;width:100%;height:32px;margin:0;accent-color:#f3c79a}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.row button{border:1px solid var(--line);padding:0 8px}
+details{margin-top:14px;border-top:1px solid var(--line);padding-top:8px}
+summary{min-height:36px;display:flex;align-items:center}
+details p{margin:4px 0 10px;font-size:15px;color:var(--soft)}
+#err{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;background:#000}
+#err[hidden]{display:none}
+body.clean header,body.clean nav,body.clean #gear,body.clean #panel{display:none}
+@media(max-width:600px){header{left:16px;top:16px;right:130px}#gear{right:12px;top:12px}#panel{right:12px;top:64px;width:calc(100% - 24px)}nav{bottom:12px}nav button{padding:0 13px;font-size:15px}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" role="img" aria-label="Вращаемая 3D-модель чёрной дыры со светящимся диском"></canvas>
+<header><h1>Гаргантюа</h1><p>Тяните, чтобы вращать</p></header>
+<button id="gear" aria-expanded="false" aria-controls="panel">Настройки</button>
+<section id="panel" hidden aria-label="Настройки">
+  Свет диска
+  <div class="seg" id="mode"><button data-v="0">Как в кино</button><button data-v="1">По физике</button></div>
+  Качество
+  <div class="seg" id="quality"><button data-v="auto">Авто</button><button data-v="high">Высокое</button><button data-v="low">Лёгкое</button></div>
+  <label for="temp">Температура<output id="temp-o"></output><input type="range" id="temp" min="3000" max="12000" step="100"></label>
+  <label for="speed">Скорость диска<output id="speed-o"></output><input type="range" id="speed" min="0" max="8" step="0.1"></label>
+  <label for="glow">Свечение<output id="glow-o"></output><input type="range" id="glow" min="0" max="2" step="0.05"></label>
+  <label for="expo">Яркость<output id="expo-o"></output><input type="range" id="expo" min="0.3" max="2.5" step="0.05"></label>
+  <div class="row"><button id="orbit">Облёт</button><button id="full">На весь экран</button><button id="clean">Скрыть меню</button><button id="reset">Сбросить</button></div>
+  <details><summary>Что здесь видно</summary>
+    <p>Дуга над чёрной дырой — это дальняя часть плоского диска. Она спрятана позади, но гравитация загибает её свет вверх. Дуга снизу — нижняя сторона того же диска.</p>
+    <p>Тонкое кольцо у края тени — свет, который почти обернулся вокруг дыры, прежде чем попасть к вам.</p>
+    <p>В режиме «По физике» сторона диска, летящая к вам, ярче и голубее. В фильме этот эффект намеренно убрали. Дыра здесь не вращается, в фильме она вращалась.</p>
+  </details>
+  <details><summary>Управление</summary><p>Мышь или палец — вращение. Колесо или щипок — расстояние. Стрелки, плюс и минус — то же с клавиатуры. Пробел — пауза, H — скрыть или вернуть меню. Двойное касание тоже возвращает меню.</p></details>
+</section>
+<nav id="views" aria-label="Ракурсы"></nav>
+<div id="err" hidden></div>
+
+<script id="vs" type="x-shader">#version 300 es
+out vec2 uv;
+void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=p;gl_Position=vec4(p*2.-1.,0.,1.);}
+</script>
+
+<!-- Запекание текстуры диска: u — угол, v — радиус, бесшовная в обе стороны -->
+<script id="fsNoise" type="x-shader">#version 300 es
+precision highp float;in vec2 uv;out vec4 o;
+float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float vn(vec2 p,vec2 per,float s){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);
+  vec2 a=mod(i,per)+s,b=mod(i+1.,per)+s;
+  return mix(mix(hash(a),hash(vec2(b.x,a.y)),f.x),mix(hash(vec2(a.x,b.y)),hash(b),f.x),f.y);}
+float fbm(vec2 per,float s,int n,float g){float a=1.,t=0.,w=0.;
+  for(int i=0;i<n;i++){t+=a*vn(uv*per,per,s+float(i)*17.);w+=a;a*=g;per*=2.;}return t/w;}
+void main(){
+  float streak=fbm(vec2(4.,44.),3.,5,.72);
+  float cloud=fbm(vec2(7.,12.),91.,6,.6);
+  float fil=1.-abs(2.*fbm(vec2(6.,80.),207.,4,.6)-1.);
+  float wide=fbm(vec2(2.,14.),311.,4,.55);
+  o=vec4(clamp((streak-.5)*1.9+.5,0.,1.),clamp((cloud-.5)*1.9+.5,0.,1.),fil*fil,clamp((wide-.5)*1.8+.5,0.,1.));
+}
+</script>
+
+<!-- Запекание неба: Млечный Путь с пылью, развёртка по долготе и широте -->
+<script id="fsSky" type="x-shader">#version 300 es
+precision highp float;in vec2 uv;out vec4 o;
+float h3(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec2 e=vec2(0,1);
+  return mix(mix(mix(h3(i),h3(i+e.yxx),f.x),mix(h3(i+e.xyx),h3(i+e.yyx),f.x),f.y),
+             mix(mix(h3(i+e.xxy),h3(i+e.yxy),f.x),mix(h3(i+e.xyy),h3(i+e.yyy),f.x),f.y),f.z);}
+float fbm(vec3 p){float a=.5,t=0.;for(int i=0;i<6;i++){t+=a*n3(p);p=p*2.03+7.1;a*=.53;}return t;}
+void main(){
+  float a=uv.x*6.2831853,b=(uv.y-.5)*3.14159265;
+  vec3 d=vec3(cos(b)*cos(a),sin(b),cos(b)*sin(a));
+  vec3 ax=normalize(vec3(.42,.80,-.43)),core=normalize(cross(ax,vec3(.3,.2,1.)));
+  float w=fbm(d*2.2+3.),lat=dot(d,ax)+(w-.5)*.22;
+  float band=exp(-lat*lat*16.),c=pow(max(dot(d,core)*.5+.5,0.),3.);
+  float cl=fbm(d*5.+11.),dust=smoothstep(.42,.68,fbm(d*7.+31.+w*2.))*exp(-lat*lat*70.);
+  float m=band*(.25+.95*c)*smoothstep(.18,.85,cl)*(1.-.82*dust);
+  vec3 col=mix(vec3(.38,.46,.68),vec3(1.,.78,.56),c*band)*m*.22;
+  col+=vec3(.55,.22,.20)*pow(smoothstep(.5,.8,fbm(d*4.+57.)),2.)*band*.05;
+  o=vec4(sqrt(col+vec3(.0008,.0009,.0013)),1.);
+}
+</script>
+
+<!-- Главный шейдер. Единица длины — радиус горизонта событий -->
+<script id="fsMain" type="x-shader">#version 300 es
+precision highp float;in vec2 uv;out vec4 o;
+uniform vec2 uRes,uJit;uniform vec3 uPos;uniform mat3 uCam;
+uniform float uTan,uTime,uDop,uTemp,uFrame;
+uniform sampler2D uNoise,uSky;
+const float RIN=2.75,ROUT=12.5,PI=3.14159265;
+
+float h3(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+float erfa(float x){float x2=x*x;return sign(x)*sqrt(1.-exp(-x2*(1.27324+.147*x2)/(1.+.147*x2)));}
+
+// Цвет абсолютно чёрного тела: формула Планка на трёх длинах волн
+vec3 bb(float T){vec3 c=exp(-vec3(23587.,26208.,30744.)*(1./T-1./6500.));return c/max(c.r,max(c.g,c.b));}
+
+// Два слоя, которые по очереди закручиваются и сменяют друг друга,
+// чтобы дифференциальное вращение не размазало узор в тонкую спираль
+vec4 gas(float r,float phi,float y,float lod){
+  const float T=70.;float w=sqrt(.5/(r*r*r)),q=uTime/T;
+  float a=fract(q),b=fract(q+.5);
+  vec2 k=vec2(1.-abs(2.*a-1.),1.-abs(2.*b-1.));
+  float v=r/16.+y*.05;
+  vec4 A=textureLod(uNoise,vec2((phi-w*(a-.5)*T)/(2.*PI)+floor(q)*.37,v+floor(q)*.23),lod);
+  vec4 B=textureLod(uNoise,vec2((phi-w*(b-.5)*T)/(2.*PI)+floor(q+.5)*.61,v+floor(q+.5)*.41),lod);
+  return clamp(.5+((A-.5)*k.x+(B-.5)*k.y)/length(k),0.,1.);
+}
+
+vec3 stars(vec3 d,float fr,float dens,float px,float foot){
+  vec3 p=d*fr,c=floor(p);float h=h3(c+fr);
+  if(h>dens)return vec3(0);
+  vec3 s=normalize(c+.25+.5*vec3(h3(c+1.7),h3(c+5.3),h3(c+9.1)));
+  float e=length(d-s),sz=px*.75,m=h3(c+13.7);
+  float I=.10+2.6*pow(m,9.);
+  return bb(mix(3200.,14000.,pow(h3(c+21.),2.)))*I*exp(-e*e/(sz*sz))*clamp(px*2.5/foot,0.,1.);
+}
+
+void main(){
+  vec2 q=(gl_FragCoord.xy+uJit-.5*uRes)/(.5*min(uRes.y,uRes.x*1.25))*uTan;
+  float px=2.*uTan/min(uRes.y,uRes.x*1.25);
+  vec3 dir=normalize(uCam*vec3(q,1.)),x=uPos;
+  // Из локального направления неподвижного наблюдателя — в координатное
+  float r=length(x),f0=sqrt(1.-1./r);vec3 n=x/r;
+  vec3 v=dir+n*dot(dir,n)*(f0-1.);
+  vec3 L=cross(x,v);float h2=dot(L,L),bphi=L.y/f0;
+  float dith=fract(ign(gl_FragCoord.xy)+uFrame*.61803399);
+
+  vec3 col=vec3(0);float tr=1.,len=0.;bool hole=false;
+  vec3 acc=-1.5*h2*x/(r*r*r*r*r);
+  for(int i=0;i<300;i++){
+    float sp=length(v),ds=.085*r;
+    float sig=.010*r+.018;
+    if(r<ROUT+2.&&r>RIN-1.&&abs(x.y)<4.*sig+abs(v.y)/sp*ds)ds=min(ds,.09+.022*r);
+    if(i==0)ds*=.2+.8*dith;else if(r<ROUT+2.)ds*=.86+.28*fract(dith+float(i)*.754877);
+    float dt=ds/sp;
+    // Скоростной Верле: момент импульса луча сохраняется точно
+    vec3 vh=v+acc*(dt*.5),x1=x+vh*dt;
+    float r1=length(x1);
+    acc=-1.5*h2*x1/(r1*r1*r1*r1*r1);
+    v=vh+acc*(dt*.5);
+
+    // Слой газа с гауссовым профилем по высоте интегрируется на отрезке аналитически
+    float rm=.5*(r+r1);
+    if(rm<ROUT+1.&&rm>RIN-1.&&min(abs(x.y),abs(x1.y))<4.*sig||x.y*x1.y<0.){
+      float k=1./(sig*1.41421),a=x.y*k,b=x1.y*k,dy=b-a,t=.5,I;
+      if(abs(dy)>.02){float E=erfa(b)-erfa(a);I=.886227*E/dy;
+        if(abs(E)>1e-4)t=clamp(((exp(-a*a)-exp(-b*b))/(1.7724539*E)-a)/dy,0.,1.);}
+      else{float m=.5*(a+b);I=exp(-m*m);}
+      vec3 p=mix(x,x1,t);float R=length(p.xz);
+      float env=smoothstep(RIN,RIN+.45,R)*(1.-smoothstep(ROUT*.52,ROUT,R));
+      if(env>.001&&I>1e-4){
+        float lod=clamp(log2((len+ds)*px*64.),0.,6.);
+        vec4 g=gas(R,atan(p.z,p.x),p.y,lod);
+        float s=(R-RIN)/(ROUT-RIN);
+        float d=clamp((.66*g.r+.34*g.b-.40)*1.75+.40,0.,1.3);
+        // К наружному краю сплошной диск рвётся на отдельные волокна
+        float thr=mix(.02,.60,smoothstep(.12,.95,s));
+        float dens=env*smoothstep(thr,thr+.45,d*.72+g.a*.28)*mix(1.,g.g*1.8,.35+.4*s);
+        float tau=dens*mix(4.5,1.5,sqrt(s))/(sig*2.5066)*I*ds;
+        float al=1.-exp(-tau);
+        float gf=sqrt(max(1.-1.5/R,.02))/max(1.-sqrt(.5/(R*R*R))*bphi,.05);
+        gf=mix(1.,gf,uDop);
+        float T=uTemp*mix(1.08,.46,pow(s,.5))*(.84+.30*d);
+        float em=5.4*pow(RIN/R,2.15)*(.07+1.55*d*d+.35*g.g*d)*pow(gf,3.6);
+        col+=tr*al*em*bb(clamp(T*gf,900.,40000.));
+        tr*=1.-al;
+      }
+    }
+    x=x1;r=r1;len+=ds;
+    if(r<1.01){hole=true;break;}
+    if(tr<.004)break;
+    if(r>32.&&dot(x,v)>0.)break;
+  }
+  // Луч, застрявший у фотонной сферы, неба не видит
+  if(r<3.)hole=true;
+
+  vec3 d=normalize(v);
+  float foot=max(length(dFdx(d)),length(dFdy(d)));
+  if(!hole&&tr>.004){
+    vec2 su=vec2(atan(d.z,d.x)/(2.*PI)+.5,asin(clamp(d.y,-1.,1.))/PI+.5);
+    vec3 s=textureLod(uSky,su,clamp(log2(foot*326.),0.,7.)).rgb;s*=s;
+    s+=stars(d,34.,.07,px,foot)*1.3+stars(d,80.,.09,px,foot)*.5+stars(d,170.,.12,px,foot)*.22;
+    col+=tr*s;
+  }
+  if(any(isnan(col))||any(isinf(col)))col=vec3(0);
+  o=vec4(min(col,vec3(60.)),1.);
+}
+</script>
+
+<!-- Накопление кадров: сглаживание краёв без смаза при вращении -->
+<script id="fsTaa" type="x-shader">#version 300 es
+precision highp float;in vec2 uv;out vec4 o;uniform sampler2D uCur,uHist;uniform float uA;
+vec3 t(vec3 c){return c/(1.+max(c.r,max(c.g,c.b)));}
+vec3 it(vec3 c){return c/max(1.-max(c.r,max(c.g,c.b)),1e-3);}
+void main(){ivec2 p=ivec2(gl_FragCoord.xy),mx=textureSize(uCur,0)-1;vec3 m=vec3(0),s=vec3(0),c;
+  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec3 k=t(texelFetch(uCur,clamp(p+ivec2(x,y),ivec2(0),mx),0).rgb);m+=k;s+=k*k;if(x==0&&y==0)c=k;}
+  m/=9.;s=sqrt(max(s/9.-m*m,0.))*1.6+.002;
+  vec3 h=clamp(t(texelFetch(uHist,p,0).rgb),m-s,m+s);
+  o=vec4(it(mix(h,c,uA)),1.);}
+</script>
+<script id="fsDown" type="x-shader">#version 300 es
+precision highp float;in vec2 uv;out vec4 o;uniform sampler2D uTex;
+void main(){vec2 e=1./vec2(textureSize(uTex,0));vec3 c=texture(uTex,uv).rgb*.25;
+  for(int i=0;i<4;i++){vec2 s=vec2(i&1,i>>1)*2.-1.;c+=texture(uTex,uv+s*e).rgb*.125+texture(uTex,uv+s*e*vec2(2,0)*float(i<2)+s*e*vec2(0,2)*float(i>1)).rgb*.0625;}
+  o=vec4(c,1.);}
+</script>
+<script id="fsUp" type="x-shader">#version 300 es
+precision highp float;in vec2 uv;out vec4 o;uniform sampler2D uTex;uniform float uK;
+void main(){vec2 e=1./vec2(textureSize(uTex,0));vec3 c=vec3(0);
+  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)c+=texture(uTex,uv+vec2(x,y)*e).rgb*float((2-abs(x))*(2-abs(y)))/16.;
+  o=vec4(c*uK,1.);}
+</script>
+<script id="fsOut" type="x-shader">#version 300 es
+precision highp float;in vec2 uv;out vec4 o;uniform sampler2D uTex,uBloom;uniform float uGlow,uExpo,uFrame;uniform vec2 uRes;
+vec3 aces(vec3 v){
+  v=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*v;
+  v=(v*(v+.0245786)-.000090537)/(v*(.983729*v+.4329510)+.238081);
+  return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*v,0.,1.);}
+void main(){
+  vec3 c=texture(uTex,uv).rgb+texture(uBloom,uv).rgb*uGlow*.05*vec3(1.,.80,.60);
+  vec2 q=uv-.5;c*=1.-.55*dot(q,q);
+  c=pow(aces(c*uExpo),vec3(1./2.2));
+  c+=(fract(52.9829189*fract(dot(gl_FragCoord.xy+uFrame*5.588,vec2(.06711056,.00583715))))-.5)*.012;
+  o=vec4(c,1.);}
+</script>
+
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('c');
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const views=[
+  ['Как в фильме',{el:.075,d:23}],['Под углом',{el:.38,d:25}],['Сверху',{el:1.45,d:27}],
+  ['Вплотную',{el:.11,d:9.5}],['Издалека',{el:.2,d:48}]];
+const defs={mode:0,quality:'auto',temp:4300,speed:calm?0:2,glow:1,expo:1,orbit:!calm};
+let S={...defs},paused=false;
+const cur={az:.6,el:.075,d:23},to={...cur};
+const vel={az:0,el:0};
+let time=100,dop=0,moveAmt=1;
+
+/* ---------- WebGL ---------- */
+let gl,P,T,vao,fmt,scale=.75,W=0,H=0,frame=0,fresh=true;
+const fail=m=>{$('err').textContent=m;$('err').hidden=false};
+function prog(id){
+  const p=gl.createProgram();
+  for(const [t,i] of [[gl.VERTEX_SHADER,'vs'],[gl.FRAGMENT_SHADER,id]]){
+    const s=gl.createShader(t);gl.shaderSource(s,$(i).textContent.trim());gl.compileShader(s);gl.attachShader(p,s);p['s'+t]=s;
+  }
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)&&!gl.isContextLost())
+    throw Error(id+': '+gl.getProgramInfoLog(p)+gl.getShaderInfoLog(p['s'+gl.FRAGMENT_SHADER]));
+  const u={};
+  for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const n=gl.getActiveUniform(p,i).name;u[n]=gl.getUniformLocation(p,n)}
+  return{p,u};
+}
+function target(w,h,f,mip){
+  const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texStorage2D(gl.TEXTURE_2D,mip?Math.floor(Math.log2(Math.max(w,h)))+1:1,f,w,h);
+  const wr=mip?gl.REPEAT:gl.CLAMP_TO_EDGE;
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wr);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wr);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,mip?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  const b=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,b);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+  return{t,b,w,h};
+}
+// Полноэкранный проход: числа — float, массивы — vec2/vec3/mat3, цели — текстуры
+function pass(pr,out,set){
+  gl.useProgram(pr.p);gl.bindFramebuffer(gl.FRAMEBUFFER,out?out.b:null);
+  gl.viewport(0,0,out?out.w:cv.width,out?out.h:cv.height);
+  let n=0;
+  for(const k in set){const v=set[k],l=pr.u[k];if(!l)continue;
+    if(v.t){gl.activeTexture(gl.TEXTURE0+n);gl.bindTexture(gl.TEXTURE_2D,v.t);gl.uniform1i(l,n++)}
+    else if(v.length===2)gl.uniform2fv(l,v);else if(v.length===3)gl.uniform3fv(l,v);
+    else if(v.length===9)gl.uniformMatrix3fv(l,false,v);else gl.uniform1f(l,v)}
+  gl.drawArrays(gl.TRIANGLES,0,3);
+}
+function init(){
+  gl=cv.getContext('webgl2',{antialias:false,alpha:false,depth:false,powerPreference:'high-performance'});
+  if(!gl)return fail('Браузер не поддерживает WebGL 2. Откройте страницу в свежей версии Chrome, Safari, Firefox или Edge.'),false;
+  fmt=gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float')?gl.RGBA16F:gl.RGBA8;
+  vao=gl.createVertexArray();gl.bindVertexArray(vao);
+  P={};for(const k of ['Noise','Sky','Main','Taa','Down','Up','Out'])P[k]=prog('fs'+k);
+  T={noise:target(1024,1024,gl.RGBA8,true),sky:target(2048,1024,gl.RGBA8,true)};
+  for(const [p,t] of [[P.Noise,T.noise],[P.Sky,T.sky]]){pass(p,t,{});gl.bindTexture(gl.TEXTURE_2D,t.t);gl.generateMipmap(gl.TEXTURE_2D)}
+  W=0;return true;
+}
+function resize(){
+  const dpr=Math.min(devicePixelRatio||1,2),cw=Math.max(1,Math.round(cv.clientWidth*dpr)),ch=Math.max(1,Math.round(cv.clientHeight*dpr));
+  const k=S.quality==='high'?1:S.quality==='low'?.4:scale;
+  const w=Math.max(2,Math.round(cw*k)),h=Math.max(2,Math.round(ch*k));
+  if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch}
+  if(w===W&&h===H)return;
+  for(const t of [T.cur,T.a,T.b,...(T.bl||[])])if(t){gl.deleteTexture(t.t);gl.deleteFramebuffer(t.b)}
+  W=w;H=h;T.cur=target(w,h,fmt);T.a=target(w,h,fmt);T.b=target(w,h,fmt);T.bl=[];
+  for(let i=0,x=w,y=h;i<7&&Math.min(x,y)>8;i++){x=Math.max(1,x>>1);y=Math.max(1,y>>1);T.bl.push(target(x,y,fmt))}
+  fresh=true;
+}
+const halton=(i,b)=>{let f=1,r=0;while(i){f/=b;r+=f*(i%b);i=Math.floor(i/b)}return r};
+function draw(){
+  const ce=Math.cos(cur.el),se=Math.sin(cur.el),ca=Math.cos(cur.az),sa=Math.sin(cur.az);
+  const pos=[cur.d*ce*ca,cur.d*se,cur.d*ce*sa];
+  const cam=[sa,0,-ca, -se*ca,ce,-se*sa, -ce*ca,-se,-ce*sa]; // вправо, вверх, вперёд
+  const j=frame%16+1;
+  pass(P.Main,T.cur,{uNoise:T.noise,uSky:T.sky,uRes:[W,H],uJit:[halton(j,2)-.5,halton(j,3)-.5],uPos:pos,uCam:cam,
+    uTan:.46,uTime:time,uDop:dop,uTemp:S.temp,uFrame:frame%64});
+  pass(P.Taa,T.b,{uCur:T.cur,uHist:T.a,uA:fresh?1:.1+.4*moveAmt});
+  [T.a,T.b]=[T.b,T.a];fresh=false;
+  T.bl.forEach((t,i)=>pass(P.Down,t,{uTex:i?T.bl[i-1]:T.a}));
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+  for(let i=T.bl.length-1;i>0;i--)pass(P.Up,T.bl[i-1],{uTex:T.bl[i],uK:.92});
+  gl.disable(gl.BLEND);
+  pass(P.Out,null,{uTex:T.a,uBloom:T.bl[0]||T.a,uGlow:S.glow,uExpo:S.expo,uFrame:frame%64,uRes:[W,H]});
+  frame++;
+}
+
+/* ---------- Кадры и автоподбор качества ---------- */
+let last=0,acc=0,cnt=0,cap=1,dragging=false;
+function tune(ms){
+  if(S.quality!=='auto'||ms>400&&cnt===0)return;
+  acc+=ms;if(++cnt<20)return;
+  const m=acc/cnt;acc=cnt=0;
+  if(m>25&&scale>.3){cap=Math.min(cap,scale-.04);scale=Math.max(.3,scale*Math.max(.6,Math.sqrt(19/m)))}
+  else if(m<18.5&&scale<cap-.05)scale=Math.min(cap,scale+.08);
+}
+function tick(now){
+  requestAnimationFrame(tick);
+  if(gl.isContextLost())return;
+  const ms=now-last,dt=Math.min(ms/1000,.1);last=now;tune(ms);
+  if(!paused)time+=dt*S.speed;
+  if(!dragging){
+    to.az+=vel.az*dt;to.el+=vel.el*dt;const f=Math.exp(-dt*3.2);vel.az*=f;vel.el*=f;
+    if(S.orbit&&!paused)to.az+=dt*.02;
+  }
+  to.el=Math.max(-1.55,Math.min(1.55,to.el));to.d=Math.max(5,Math.min(60,to.d));
+  const k=1-Math.exp(-dt*(dragging?16:5)),p={...cur};
+  for(const i of ['az','el','d'])cur[i]+=(to[i]-cur[i])*k;
+  dop+=(S.mode-dop)*(1-Math.exp(-dt*4));
+  const mv=(Math.abs(cur.az-p.az)+Math.abs(cur.el-p.el)+Math.abs(cur.d/p.d-1))/Math.max(dt,.001);
+  moveAmt=Math.min(1,Math.max(0,mv-.03)*3);
+  resize();draw();
+}
+
+/* ---------- Управление ---------- */
+const pts=new Map();let pinch=0,lt=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);dragging=true;vel.az=vel.el=0;pinch=0;lt=e.timeStamp;mark(-1)});
+cv.addEventListener('pointermove',e=>{
+  const o=pts.get(e.pointerId);if(!o)return;
+  const dx=e.clientX-o[0],dy=e.clientY-o[1];pts.set(e.pointerId,[e.clientX,e.clientY]);
+  if(pts.size>1){const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch&&d)to.d*=pinch/d;pinch=d;return}
+  const k=3.4/Math.min(cv.clientWidth,cv.clientHeight),dt=Math.max(e.timeStamp-lt,4)/1000;lt=e.timeStamp;
+  to.az+=dx*k;to.el+=dy*k;
+  vel.az=vel.az*.6+.4*dx*k/dt;vel.el=vel.el*.6+.4*dy*k/dt;
+});
+const up=e=>{pts.delete(e.pointerId);pinch=0;if(pts.size)return;dragging=false;
+  if(e.timeStamp-lt>90)vel.az=vel.el=0;
+  for(const i in vel)vel[i]=Math.max(-3,Math.min(3,vel[i]*.5))};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();to.d*=Math.exp(Math.max(-120,Math.min(120,e.deltaY*(e.deltaMode?30:1)))*(e.ctrlKey?.008:.0012));mark(-1)},{passive:false});
+cv.addEventListener('dblclick',()=>document.body.classList.remove('clean'));
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.code==='KeyH')return void document.body.classList.toggle('clean');
+  if(e.target!==cv&&e.target!==document.body)return;
+  const m={ArrowLeft:['az',.12],ArrowRight:['az',-.12],ArrowUp:['el',.08],ArrowDown:['el',-.08]}[e.key];
+  if(m)to[m[0]]+=m[1];else if('+='.includes(e.key))to.d*=.92;else if('-_'.includes(e.key))to.d*=1.08;
+  else if(e.key===' ')paused=!paused;else return;
+  e.preventDefault();mark(-1);
+});
+$('views').innerHTML=views.map((v,i)=>`<button data-i="${i}">${v[0]}</button>`).join('');
+const mark=n=>document.querySelectorAll('#views button').forEach((b,i)=>b.setAttribute('aria-pressed',i===n));
+function view(i){Object.assign(to,views[i][1]);vel.az=vel.el=0;mark(i)}
+$('views').onclick=e=>{const b=e.target.closest('button');if(b)view(+b.dataset.i)};
+const show={temp:v=>v+' K',speed:v=>'×'+v.toFixed(1).replace('.',','),glow:v=>Math.round(v*100)+' %',expo:v=>Math.round(v*100)+' %'};
+function sync(){
+  for(const k in show){$(k).value=S[k];$(k+'-o').textContent=show[k](S[k])}
+  for(const k of ['mode','quality'])for(const b of $(k).children)b.setAttribute('aria-pressed',b.dataset.v===String(S[k]));
+  $('orbit').setAttribute('aria-pressed',S.orbit);
+}
+for(const k in show)$(k).oninput=e=>{S[k]=+e.target.value;sync()};
+$('mode').onclick=e=>{const v=e.target.dataset.v;if(v){S.mode=+v;sync()}};
+$('quality').onclick=e=>{const v=e.target.dataset.v;if(v){S.quality=v;acc=cnt=0;cap=1;sync()}};
+$('orbit').onclick=()=>{S.orbit=!S.orbit;sync()};
+$('clean').onclick=()=>{document.body.classList.add('clean');cv.focus()};
+$('reset').onclick=()=>{S={...defs};sync();view(0)};
+$('full').onclick=()=>{const r=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();r?.catch?.(()=>{})};
+$('gear').onclick=()=>{const o=$('panel').hidden;$('panel').hidden=!o;$('gear').setAttribute('aria-expanded',o)};
+cv.addEventListener('webglcontextlost',e=>e.preventDefault());
+cv.addEventListener('webglcontextrestored',()=>init());
+
+/* ---------- Запуск ---------- */
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({S,to:{...to},time}));
+function start(d){
+  if(d?.S){Object.assign(S,d.S);Object.assign(to,d.to);Object.assign(cur,d.to);time=d.time;mark(-1)}else mark(0);
+  if(innerWidth<innerHeight&&!d?.S)cur.d=30;
+  sync();
+  try{if(init()){last=performance.now();requestAnimationFrame(tick)}}
+  catch(e){console.error(e);fail('Не удалось запустить графику на этом устройстве. Обновите страницу или попробуйте другой браузер.')}
+}
+hot?.ready?hot.ready(start):start(hot?.data);
+window.blackHole={S,to,cur,get frame(){return frame}};
+}
+</script>
+</body>
+</html>
